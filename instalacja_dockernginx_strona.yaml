@@ -1,0 +1,70 @@
+- name: Instalacja Dockera i wdrożenie strony Nginx
+  hosts: docker.adminakademia.lan
+  become: true
+
+  tasks:
+    - name: Zainstaluj certyfikaty CA i curl
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+        state: present
+        update_cache: true
+
+    - name: Utwórz katalog kluczy APT
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+
+    - name: Pobierz klucz repozytorium Dockera
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: '0644'
+
+    - name: Dodaj repozytorium Dockera
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.sources
+        mode: '0644'
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/debian
+          Suites: trixie
+          Components: stable
+          Signed-By: /etc/apt/keyrings/docker.asc
+
+    - name: Zainstaluj Docker Engine i wtyczki
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+    - name: Włącz i uruchom usługę Docker
+      ansible.builtin.systemd_service:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Uruchom kontener Nginx
+      community.docker.docker_container:
+        name: www-example
+        image: nginx
+        state: started
+        restart_policy: unless-stopped
+        ports:
+          - "80:80"
+        volumes:
+          - "/home/kursant/www-example:/usr/share/nginx/html:ro"
+
+    - name: Skopiuj stronę WWW
+      ansible.builtin.copy:
+        src: strona/
+        dest: /home/kursant/www-example/
+        mode: '0644'
+        directory_mode: '0755'
